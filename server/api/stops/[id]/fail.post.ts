@@ -9,7 +9,7 @@ const failSchema = z.object({
 });
 
 export default defineEventHandler(async (event) => {
-  const session = await requireDriver(event);
+  await requireDriver(event);
 
   const stopId = getRouterParam(event, "id");
   if (!stopId) throw createError({ statusCode: 400, statusMessage: "Missing stop id" });

@@ -35,19 +35,37 @@ npx web-push generate-vapid-keys
 
 ## 2. Aplicar Migraciones a Turso Cloud
 
+**Opción recomendada: dejarlo en CI.** El workflow `.github/workflows/ci.yml`
+tiene un job `migrate` que corre en cada push a `main` — y solo si los jobs
+`quality` (lint, typecheck, tests, build) y `e2e` pasaron — aplicando las
+migraciones pendientes con `npm run db:migrate:apply`.
+
+Secrets a configurar en GitHub (Settings → Secrets and variables → Actions):
+
 ```bash
-# Generar migraciones
-npx drizzle-kit generate
-
-# Aplicar a Turso Cloud
-npx drizzle-kit migrate
-
-# O usar el script
-npx tsx scripts/apply-migrations.ts
-
-# Seed de datos iniciales (opcional)
-curl -X POST https://tu-app.vercel.app/api/seed
+TURSO_DATABASE_URL=libsql://tu-base.turso.io
+TURSO_DATABASE_AUTH_TOKEN=tu_token_de_turso
 ```
+
+**Opción manual (local):**
+
+```bash
+# 1. Generar la migración si cambió server/db/schema.ts
+npm run db:generate
+
+# 2. Ver qué falta por aplicar (exit 2 si hay pendientes)
+npm run db:migrate:apply -- --dry-run
+
+# 3. Aplicar
+DATABASE_URL=libsql://tu-base.turso.io DATABASE_AUTH_TOKEN=tu_token npm run db:migrate:apply
+```
+
+El script es idempotente: registra cada migración aplicada en
+`__drizzle_migrations` (mismo hash sha256 que usa drizzle-kit), así que se puede
+correr en cada deploy sin repetir trabajo ni romper la base.
+
+> ⚠️ `POST /api/seed` solo funciona con `NODE_ENV=development`: en producción
+> devuelve 403. Es una utilidad de desarrollo, no un paso de deploy.
 
 ## 3. Deploy a Vercel
 

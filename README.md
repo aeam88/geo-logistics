@@ -37,6 +37,9 @@ Service Worker con cache strategies (network-first para API, cache-first para as
 ## 🛠️ Estructura del Proyecto
 
 ```text
+├── .github/workflows/ci.yml          # CI/CD: lint → typecheck → tests → build → E2E → migraciones
+├── eslint.config.mjs                 # ESLint flat config (vue + ts, mínimo)
+├── playwright.config.ts              # Config de Playwright (suite E2E)
 ├── app/
 │   ├── components/
 │   │   ├── MapCore.client.vue           # Mapa Leaflet con clustering y lazy load
@@ -126,9 +129,10 @@ Service Worker con cache strategies (network-first para API, cache-first para as
 │   ├── manifest.json                  # PWA manifest (theme: indigo)
 │   └── icon*.svg                      # Favicon e iconos PWA (SVG, indigo accent)
 ├── tests/
-│   └── telemetry.test.ts             # Tests del bus de telemetría
+│   ├── e2e/smoke.spec.ts             # E2E: auth, roles y acceso (Playwright)
+│   └── *.test.ts                     # Tests unitarios (Vitest)
 └── scripts/
-    ├── apply-migrations.ts           # Aplicar migraciones a Turso Cloud
+    ├── apply-migrations.ts           # Migraciones idempotentes (lee el journal de drizzle)
     └── check-db.ts                   # Verificar conexión a DB
 ```
 
@@ -179,8 +183,22 @@ npm run db:migrate
 # Seed de desarrollo (POST /api/seed)
 npm run db:seed
 
-# Tests
+# Tests unitarios
 npm test
+
+# Lint (ESLint)
+npm run lint
+
+# Typecheck (vue-tsc)
+npm run typecheck
+
+# Tests E2E (Playwright, usa e2e.db y el puerto 3100)
+npm run test:e2e
+
+# Aplicar migraciones pendientes a la DB de DATABASE_URL
+npm run db:migrate:apply
+# ... solo mostrar qué falta (exit 2 si hay pendientes)
+npm run db:migrate:apply -- --dry-run
 
 # Build producción
 npm run build
@@ -188,6 +206,32 @@ npm run build
 # Deploy a Vercel
 npx vercel --prod
 ```
+
+---
+
+## ⚙️ CI/CD (GitHub Actions)
+
+Workflow: `.github/workflows/ci.yml` — corre en cada PR y en cada push a `main`.
+
+| Job | Qué valida | Comando |
+|---|---|---|
+| **quality** | Lint, tipos, tests unitarios, *drift* de migraciones y build | `npm run lint` · `npm run typecheck` · `npm test` · `npm run build` |
+| **e2e** | Suite Playwright (auth + roles) contra una DB SQLite propia | `npm run test:e2e` |
+| **migrate** | Aplica migraciones pendientes a Turso — solo en `main` y solo si `quality` y `e2e` pasaron | `npm run db:migrate:apply` |
+
+**Secrets necesarios** (Settings → Secrets and variables → Actions):
+
+```bash
+TURSO_DATABASE_URL=libsql://tu-base.turso.io
+TURSO_DATABASE_AUTH_TOKEN=tu_token
+```
+
+> El job **migrate** corre *antes* del deploy manual (`npx vercel --prod`), de modo que
+> el esquema queda siempre actualizado antes de publicar. El *drift check* hace que
+> un PR que cambie `server/db/schema.ts` sin generar la migración falle en CI.
+
+**Local:** `npm run lint`, `npm run typecheck`, `npm test` y `npm run test:e2e`
+(necesitas una sola vez: `npx playwright install chromium`).
 
 ---
 
@@ -270,4 +314,4 @@ https://github.com/user-attachments/assets/eedf1c53-d2c0-4861-a513-68a80f6f180c
 | **F5** | ✅ | PWA: Offline, IndexedDB, background sync, push notifications |
 | **F6** | ✅ | Analytics: Métricas de flota, exportación CSV |
 | **F6.1** | ✅ | UX: Toast, confirm modal, validación, skeleton, filtros persistentes, evidence lazy load, session refresh, offline cache, click guard |
-| **F7** | ⏳ | DevOps: Docker, tests E2E, deploy, monitoreo |
+| **F7** | ✅ | DevOps: CI/CD (lint, typecheck, tests, build), E2E con Playwright, pipeline de migraciones. *Pendiente: Docker + entorno staging* |

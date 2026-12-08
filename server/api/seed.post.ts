@@ -1,6 +1,6 @@
 import { runSeed } from "../utils/seed";
 
-export default defineEventHandler(async (event) => {
+export default defineEventHandler(async () => {
   if (process.env.NODE_ENV !== "development") {
     throw createError({
       statusCode: 403,

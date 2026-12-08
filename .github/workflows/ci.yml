@@ -1,0 +1,146 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── Calidad: lint + tipos + tests unitarios + drift de migraciones + build ──
+  quality:
+    name: Lint, typecheck, tests y build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # nuxt.config.ts importa server/utils/env.ts (parse Zod) y `.env` no está
+    # commiteado: sin estos valores, `npm ci` (postinstall → nuxt prepare) falla.
+    env:
+      NODE_ENV: development
+      DATABASE_URL: http://127.0.0.1:8080
+      DATABASE_AUTH_TOKEN: ci-placeholder
+      BETTER_AUTH_URL: http://localhost:3000
+      BETTER_AUTH_SECRET: ci-placeholder-secret-at-least-32-chars
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      - name: Typecheck (vue-tsc)
+        run: npm run typecheck
+
+      - name: Tests unitarios (Vitest)
+        run: npm test
+
+      # Falla si alguien cambió server/db/schema.ts sin generar la migración
+      # correspondiente (o si generó una migración y no la commiteó).
+      - name: Drift check de migraciones
+        run: |
+          npx drizzle-kit generate
+          if ! git diff --quiet -- server/db/migrations; then
+            echo "::error::Hay cambios en server/db/migrations sin commitear. Ejecuta 'npm run db:generate' y sube los archivos generados."
+            git --no-pager diff --stat -- server/db/migrations
+            exit 1
+          fi
+          echo "✔ Schema y migraciones sincronizados"
+
+      - name: Build de producción
+        run: npm run build
+
+  # ── E2E: suite Playwright contra una DB SQLite propia ──
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # Ver nota en el job `quality`: el postinstall de npm necesita estas variables.
+    env:
+      NODE_ENV: development
+      DATABASE_URL: file:./e2e.db
+      DATABASE_AUTH_TOKEN: ''
+      BETTER_AUTH_URL: http://localhost:3100
+      BETTER_AUTH_SECRET: ci-placeholder-secret-at-least-32-chars
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Cache de navegadores Playwright
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Instalar Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Correr suite E2E
+        run: npm run test:e2e
+
+      - name: Subir reporte de fallos
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  # ── Pipeline de migraciones: se ejecuta solo si todo lo anterior pasó en main ──
+  # Corre antes del deploy manual (`npx vercel --prod`), así el esquema de Turso
+  # siempre está actualizado cuando se publica.
+  migrate:
+    name: Migraciones (Turso)
+    needs: [quality, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Valores por defecto para `npm ci`; los secrets reales pisan estos
+      # valores en los pasos de verificación y de aplicación.
+      NODE_ENV: development
+      DATABASE_URL: http://127.0.0.1:8080
+      DATABASE_AUTH_TOKEN: ci-placeholder
+      BETTER_AUTH_URL: http://localhost:3000
+      BETTER_AUTH_SECRET: ci-placeholder-secret-at-least-32-chars
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Verificar credenciales
+        env:
+          DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Falta el secret TURSO_DATABASE_URL (Settings → Secrets → Actions)."
+            exit 1
+          fi
+
+      - name: Aplicar migraciones pendientes
+        env:
+          DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          DATABASE_AUTH_TOKEN: ${{ secrets.TURSO_DATABASE_AUTH_TOKEN }}
+        run: npm run db:migrate:apply

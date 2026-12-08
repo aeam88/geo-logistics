@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { checkRateLimit } from "../server/utils/rateLimit";
 
-vi.stubGlobal("getRequestIP", (event: any, opts?: any) => {
+vi.stubGlobal("getRequestIP", (event: any) => {
   return event.headers?.["x-forwarded-for"] || "127.0.0.1";
 });
 

@@ -292,7 +292,6 @@ export async function runSeed() {
     { driverIdx: 3, zoneIdx: 0, status: "despachada" as const, dist: 58.5, mins: 150, orderCount: 3 },
   ];
 
-  let orderCursor = 0;
   for (const r of routeDefs) {
     const id = crypto.randomUUID();
     routeIds.push(id);

@@ -25,3 +25,8 @@ logs
 
 
 local.db*
+
+# E2E (Playwright)
+e2e.db*
+playwright-report/
+test-results/
