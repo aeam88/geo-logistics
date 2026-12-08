@@ -14,7 +14,7 @@ export interface SessionContext {
 export async function requireSession(event: H3Event): Promise<SessionContext> {
   const request = toWebRequest(event);
 
-  let session: any = null;
+  let session: any;
   try {
     const sessionPromise = auth.api.getSession({ headers: request.headers });
     const timeoutPromise = new Promise<never>((_, reject) =>

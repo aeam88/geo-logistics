@@ -1,4 +1,4 @@
-import { eq, and, isNull, gte, lte } from "drizzle-orm";
+import { eq, and, isNull } from "drizzle-orm";
 import { db } from "../../db";
 import { drivers, routes, deliveryStops, orders, clients } from "../../db/schema";
 import { requireDriver } from "../../utils/guards";

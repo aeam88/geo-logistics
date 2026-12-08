@@ -10,7 +10,7 @@ export interface TenantContext {
 export async function getTenantContext(event: H3Event): Promise<TenantContext> {
   const request = toWebRequest(event);
 
-  let session: any = null;
+  let session: any;
   try {
     const sessionPromise = auth.api.getSession({ headers: request.headers });
     const timeoutPromise = new Promise<never>((_, reject) =>
