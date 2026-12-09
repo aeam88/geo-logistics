@@ -30,3 +30,6 @@ local.db*
 e2e.db*
 playwright-report/
 test-results/
+
+# Notas de sesión (contexto entre sesiones, nunca se commitea)
+PENDIENTES.md
