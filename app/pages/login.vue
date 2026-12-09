@@ -10,7 +10,25 @@
             </svg>
           </div>
           <h1 class="text-2xl font-bold text-white">GeoLogistics</h1>
-          <p class="text-slate-400 text-sm mt-1">Panel de Control de Flota</p>
+          <p class="text-slate-400 text-sm mt-1 inline-flex items-center gap-1.5">
+            Panel de Control de Flota
+            <span class="group relative inline-flex">
+              <svg
+                class="w-3.5 h-3.5 text-slate-500 hover:text-indigo-400 transition-colors cursor-help"
+                fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-label="Credenciales de prueba"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M15 7a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2zM7 7a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2H7z" />
+              </svg>
+              <span
+                class="pointer-events-none absolute left-1/2 -translate-x-1/2 top-full mt-2 z-20 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-150 whitespace-nowrap rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-left text-xs text-slate-300 shadow-xl"
+              >
+                <span class="block text-slate-500 text-[10px] uppercase tracking-wide mb-1">Credenciales de prueba</span>
+                <span class="block font-mono">admin@demo.cl</span>
+                <span class="block font-mono">demo1234</span>
+              </span>
+            </span>
+          </p>
         </div>
 
         <form @submit.prevent="handleLogin" class="space-y-5">
