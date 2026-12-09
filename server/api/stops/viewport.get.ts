@@ -1,8 +1,11 @@
 import { db } from "../../db";
-import { deliveryStops } from "../../db/schema";
-import { isNull, and, gte, lte } from "drizzle-orm";
+import { deliveryStops, routes } from "../../db/schema";
+import { requireOrgDispatcher, orgFilter } from "../../utils/tenant";
+import { eq, and, isNull, gte, lte } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
+  const { organizationId: orgId } = await requireOrgDispatcher(event);
+
   const query = getQuery(event);
 
   const swLat = parseFloat(query.sw_lat as string);
@@ -26,9 +29,11 @@ export default defineEventHandler(async (event) => {
       status: deliveryStops.status,
     })
     .from(deliveryStops)
+    .innerJoin(routes, eq(deliveryStops.routeId, routes.id))
     .where(
       and(
         isNull(deliveryStops.deletedAt),
+        orgFilter(orgId, routes.organizationId),
         gte(deliveryStops.lat, swLat),
         lte(deliveryStops.lat, neLat),
         gte(deliveryStops.lng, swLng),

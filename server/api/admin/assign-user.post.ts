@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { db } from "../../db";
 import { user } from "../../db/schema";
-import { requireAdmin, sanitizeZodError } from "../../utils/guards";
+import { sanitizeZodError } from "../../utils/guards";
+import { requireOrgAdmin } from "../../utils/tenant";
+import { logAudit } from "../../utils/audit";
 import { eq } from "drizzle-orm";
 
 const assignSchema = z.object({
@@ -12,7 +14,7 @@ const assignSchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
-  await requireAdmin(event);
+  const { session, organizationId: orgId } = await requireOrgAdmin(event);
 
   const parseResult = assignSchema.safeParse(body);
   if (!parseResult.success) {
@@ -21,6 +23,16 @@ export default defineEventHandler(async (event) => {
   }
 
   const { userId, organizationId, role } = parseResult.data;
+
+  // Solo se puede asignar dentro de la propia organización. La única
+  // excepción es mover a uno mismo (flujo "crear organización" del panel
+  // admin, que se acaba de crear y todavía no somos miembros).
+  if (organizationId !== orgId && userId !== session.userId) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: "Forbidden: cannot assign users to another organization",
+    });
+  }
 
   const targetUser = await db.query.user.findFirst({
     where: (u, { eq }) => eq(u.id, userId),
@@ -42,6 +54,15 @@ export default defineEventHandler(async (event) => {
   if (role) updates.role = role;
 
   await db.update(user).set(updates).where(eq(user.id, userId));
+
+  await logAudit(event, {
+    organizationId: organizationId,
+    userId: session.userId,
+    action: "assign",
+    entityType: "user",
+    entityId: userId,
+    detail: { role: role ?? targetUser.role, previousOrganizationId: targetUser.organizationId },
+  });
 
   return { success: true, message: "User assigned to organization" };
 });

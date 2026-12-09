@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { db } from "../../db";
 import { vehicles } from "../../db/schema";
-import { requireDispatcher, sanitizeZodError } from "../../utils/guards";
+import { sanitizeZodError } from "../../utils/guards";
+import { requireOrgDispatcher } from "../../utils/tenant";
+import { logAudit } from "../../utils/audit";
 
 const vehicleSchema = z.object({
   plate: z.string().min(1, "Plate is required"),
@@ -12,7 +14,7 @@ const vehicleSchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
-  await requireDispatcher(event);
+  const { session, organizationId: orgId } = await requireOrgDispatcher(event);
   const parseResult = vehicleSchema.safeParse(body);
 
   if (!parseResult.success) {
@@ -25,12 +27,22 @@ export default defineEventHandler(async (event) => {
 
   await db.insert(vehicles).values({
     id,
+    organizationId: orgId,
     plate: parseResult.data.plate,
     type: parseResult.data.type,
     capacityKg: parseResult.data.capacityKg ?? null,
     status: parseResult.data.status,
     createdAt: now,
     updatedAt: now,
+  });
+
+  await logAudit(event, {
+    organizationId: orgId,
+    userId: session.userId,
+    action: "create",
+    entityType: "vehicle",
+    entityId: id,
+    detail: { plate: parseResult.data.plate },
   });
 
   return { success: true, data: { id } };

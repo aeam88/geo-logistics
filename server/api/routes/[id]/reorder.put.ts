@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { db } from "../../../db";
-import { deliveryStops } from "../../../db/schema";
-import { requireDispatcher, sanitizeZodError } from "../../../utils/guards";
+import { deliveryStops, routes } from "../../../db/schema";
+import { sanitizeZodError } from "../../../utils/guards";
+import { requireOrgDispatcher, orgFilter } from "../../../utils/tenant";
+import { logAudit } from "../../../utils/audit";
 import { eq, and, inArray, isNull } from "drizzle-orm";
 
 const reorderSchema = z.object({
@@ -9,10 +11,15 @@ const reorderSchema = z.object({
 });
 
 export default defineEventHandler(async (event) => {
-  await requireDispatcher(event);
+  const { session, organizationId: orgId } = await requireOrgDispatcher(event);
 
   const routeId = getRouterParam(event, "id");
   if (!routeId) throw createError({ statusCode: 400, statusMessage: "Missing route id" });
+
+  const route = await db.query.routes.findFirst({
+    where: and(eq(routes.id, routeId), orgFilter(orgId, routes.organizationId)),
+  });
+  if (!route) throw createError({ statusCode: 404, statusMessage: "Route not found" });
 
   const body = await readBody(event);
   const parseResult = reorderSchema.safeParse(body);
@@ -47,6 +54,15 @@ export default defineEventHandler(async (event) => {
       .set({ stopOrder: i + 1, updatedAt: now })
       .where(eq(deliveryStops.id, stopIds[i]!));
   }
+
+  await logAudit(event, {
+    organizationId: orgId,
+    userId: session.userId,
+    action: "update",
+    entityType: "stop",
+    entityId: routeId,
+    detail: { reordered: stopIds.length },
+  });
 
   return { success: true, message: "Stops reordered successfully" };
 });

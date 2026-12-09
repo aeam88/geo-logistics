@@ -1,15 +1,15 @@
 import { db } from "../../db";
 import { vehicles } from "../../db/schema";
-import { requireDispatcher } from "../../utils/guards";
-import { isNull } from "drizzle-orm";
+import { requireOrgDispatcher, orgFilter } from "../../utils/tenant";
+import { isNull, and } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
-  await requireDispatcher(event);
+  const { organizationId: orgId } = await requireOrgDispatcher(event);
 
   const list = await db
     .select()
     .from(vehicles)
-    .where(isNull(vehicles.deletedAt));
+    .where(and(isNull(vehicles.deletedAt), orgFilter(orgId, vehicles.organizationId)));
 
   return { success: true, data: list };
 });

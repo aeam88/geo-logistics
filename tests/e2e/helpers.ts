@@ -9,6 +9,7 @@ import { expect, request as pwRequest, type APIRequestContext, type Page } from 
 
 export const DEMO_DISPATCHER = { email: 'dispatcher@demo.cl', password: 'demo1234' }
 export const DEMO_DRIVER = { email: 'driver@demo.cl', password: 'demo1234' }
+export const DEMO_ADMIN = { email: 'admin@demo.cl', password: 'demo1234' }
 
 // Misma fuente de verdad que playwright.config.ts (no se puede importar el
 // config desde un hook sin que Playwright lo parsee dos veces).

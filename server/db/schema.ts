@@ -201,6 +201,8 @@ export const deliveryStops = sqliteTable("delivery_stops", {
   lng: real("lng").notNull(),
   stopOrder: integer("stop_order").notNull(),
   status: text("status", { enum: ["pendiente", "entregado", "fallido"] }).default("pendiente").notNull(),
+  /** Motivo del fallo (F9): antes se recibía en el body y no se persistía. */
+  failReason: text("fail_reason"),
   timeWindowStart: text("time_window_start"),
   timeWindowEnd: text("time_window_end"),
   deliveredAt: integer("delivered_at", { mode: "timestamp" }),
@@ -223,6 +225,26 @@ export const deliveryEvidences = sqliteTable("delivery_evidences", {
   notes: text("notes"),
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
+
+// 9. AUDIT LOG (F9: obligatorio para venta B2B)
+// Sin FKs a propósito: el rastro de auditoría debe sobrevivir a los borrados
+// de usuarios/organizaciones.
+export const auditLogs = sqliteTable("audit_logs", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id"),
+  userId: text("user_id"),
+  action: text("action").notNull(),                 // create | update | delete | assign | deliver | fail | ...
+  entityType: text("entity_type").notNull(),        // route | order | client | vehicle | zone | stop | user | organization | invitation
+  entityId: text("entity_id"),
+  detail: text("detail"),                           // JSON resumido (sin datos sensibles)
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+}, (table) => ({
+  orgIdx: index("audit_org_idx").on(table.organizationId),
+  actionIdx: index("audit_action_idx").on(table.action),
+  createdIdx: index("audit_created_idx").on(table.createdAt),
+}));
 
 // 8. SUSCRIPCIONES PUSH NOTIFICATION
 export const pushSubscriptions = sqliteTable("push_subscriptions", {

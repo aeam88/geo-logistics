@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { db } from "../../db";
 import { orders } from "../../db/schema";
-import { requireDispatcher, sanitizeZodError } from "../../utils/guards";
+import { sanitizeZodError } from "../../utils/guards";
+import { requireOrgDispatcher, orgFilter } from "../../utils/tenant";
+import { logAudit } from "../../utils/audit";
 import { eq, and, isNull } from "drizzle-orm";
 
 const orderUpdateSchema = z.object({
@@ -17,7 +19,7 @@ const orderUpdateSchema = z.object({
 });
 
 export default defineEventHandler(async (event) => {
-  await requireDispatcher(event);
+  const { session, organizationId: orgId } = await requireOrgDispatcher(event);
 
   const id = getRouterParam(event, "id");
   if (!id) throw createError({ statusCode: 400, statusMessage: "Missing order id" });
@@ -30,6 +32,11 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: sanitized.message, data: sanitized.details });
   }
 
+  const order = await db.query.orders.findFirst({
+    where: and(eq(orders.id, id), orgFilter(orgId, orders.organizationId), isNull(orders.deletedAt)),
+  });
+  if (!order) throw createError({ statusCode: 404, statusMessage: "Order not found" });
+
   const updates = Object.fromEntries(
     Object.entries(parseResult.data).filter(([_, v]) => v !== undefined)
   );
@@ -37,7 +44,16 @@ export default defineEventHandler(async (event) => {
   await db
     .update(orders)
     .set({ ...updates, updatedAt: new Date() })
-    .where(and(eq(orders.id, id), isNull(orders.deletedAt)));
+    .where(and(eq(orders.id, id), orgFilter(orgId, orders.organizationId), isNull(orders.deletedAt)));
+
+  await logAudit(event, {
+    organizationId: orgId,
+    userId: session.userId,
+    action: "update",
+    entityType: "order",
+    entityId: id,
+    detail: { fields: Object.keys(parseResult.data) },
+  });
 
   return { success: true, message: "Order updated" };
 });

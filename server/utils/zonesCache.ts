@@ -1,6 +1,7 @@
 import { db } from "../db";
 import { dispatchZones } from "../db/schema";
-import { isNull } from "drizzle-orm";
+import { orgFilter } from "../lib/orgScope";
+import { and, isNull } from "drizzle-orm";
 
 interface CacheEntry {
   data: any[];
@@ -9,11 +10,19 @@ interface CacheEntry {
 
 const zonesCache = new Map<string, CacheEntry>();
 const CACHE_TTL = 60 * 60 * 1000;
-const CACHE_KEY = "zones_list";
 
-export async function getCachedZones() {
+function cacheKey(organizationId: string | null): string {
+  return `zones:${organizationId ?? "dev-bypass"}`;
+}
+
+/**
+ * Zonas de la organización, cacheadas 1h por tenant.
+ * `organizationId` debe venir de `requireOrg()` (en producción `null` lanza 403).
+ */
+export async function getCachedZones(organizationId: string | null) {
   const now = Date.now();
-  const cached = zonesCache.get(CACHE_KEY);
+  const key = cacheKey(organizationId);
+  const cached = zonesCache.get(key);
 
   if (cached && now < cached.expiry) {
     return cached.data;
@@ -22,9 +31,9 @@ export async function getCachedZones() {
   const zones = await db
     .select()
     .from(dispatchZones)
-    .where(isNull(dispatchZones.deletedAt));
+    .where(and(isNull(dispatchZones.deletedAt), orgFilter(organizationId, dispatchZones.organizationId)));
 
-  zonesCache.set(CACHE_KEY, {
+  zonesCache.set(key, {
     data: zones,
     expiry: now + CACHE_TTL,
   });
@@ -32,6 +41,7 @@ export async function getCachedZones() {
   return zones;
 }
 
+/** Borra toda la caché (las escrituras son poco frecuentes). */
 export function invalidateZonesCache() {
-  zonesCache.delete(CACHE_KEY);
+  zonesCache.clear();
 }

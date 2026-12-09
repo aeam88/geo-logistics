@@ -1,9 +1,12 @@
 
 import { db } from "../../db/index";
-import { deliveryStops } from "../../db/schema";
-import { sql } from "drizzle-orm";
+import { deliveryStops, routes } from "../../db/schema";
+import { requireOrgDispatcher, orgFilter } from "../../utils/tenant";
+import { eq, and, sql } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
+  const { organizationId: orgId } = await requireOrgDispatcher(event);
+
   const query = getQuery(event);
   const centerLat = parseFloat(query.lat as string);
   const centerLng = parseFloat(query.lng as string);
@@ -31,7 +34,8 @@ export default defineEventHandler(async (event) => {
       distance: distanceSql,
     })
     .from(deliveryStops)
-    .where(sql`${distanceSql} <= ${maxRadiusKm}`)
+    .innerJoin(routes, eq(deliveryStops.routeId, routes.id))
+    .where(and(orgFilter(orgId, routes.organizationId), sql`${distanceSql} <= ${maxRadiusKm}`))
     .orderBy(distanceSql)
     .limit(50);
 

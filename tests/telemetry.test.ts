@@ -111,7 +111,9 @@ describe("publishTelemetry (bus local + Redis)", () => {
     await publishTelemetry("org-1", sampleData);
 
     expect(listener).toHaveBeenCalledTimes(1);
-    expect(listener).toHaveBeenCalledWith(sampleData);
+    // El bus local recibe el evento ya etiquetado con su organización (F9):
+    // es lo que permite filtrar por tenant en el SSE.
+    expect(listener).toHaveBeenCalledWith({ ...sampleData, organizationId: "org-1" });
     unregisterTelemetryListener(listener);
   });
 

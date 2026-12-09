@@ -2,6 +2,7 @@ import { z } from "zod";
 import { db } from "../../db";
 import { invitations, user } from "../../db/schema";
 import { requireSession, sanitizeZodError } from "../../utils/guards";
+import { logAudit } from "../../utils/audit";
 import { eq } from "drizzle-orm";
 
 const acceptSchema = z.object({
@@ -51,6 +52,15 @@ export default defineEventHandler(async (event) => {
     .update(invitations)
     .set({ acceptedAt: new Date() })
     .where(eq(invitations.id, invitation.id));
+
+  await logAudit(event, {
+    organizationId: invitation.organizationId,
+    userId: session.userId,
+    action: "accept",
+    entityType: "invitation",
+    entityId: invitation.id,
+    detail: { role: invitation.role },
+  });
 
   return {
     success: true,

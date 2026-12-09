@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { db } from "../../db";
 import { clients } from "../../db/schema";
-import { requireDispatcher, sanitizeZodError } from "../../utils/guards";
+import { sanitizeZodError } from "../../utils/guards";
+import { requireOrgDispatcher } from "../../utils/tenant";
+import { logAudit } from "../../utils/audit";
 
 const clientSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -13,8 +15,7 @@ const clientSchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
-  await requireDispatcher(event);
-
+  const { session, organizationId: orgId } = await requireOrgDispatcher(event);
 
   const parseResult = clientSchema.safeParse(body);
 
@@ -30,6 +31,7 @@ export default defineEventHandler(async (event) => {
 
   await db.insert(clients).values({
     id,
+    organizationId: orgId,
     name,
     address: address || null,
     contactPhone: contactPhone || null,
@@ -37,6 +39,15 @@ export default defineEventHandler(async (event) => {
     email: email || null,
     createdAt: now,
     updatedAt: now,
+  });
+
+  await logAudit(event, {
+    organizationId: orgId,
+    userId: session.userId,
+    action: "create",
+    entityType: "client",
+    entityId: id,
+    detail: { name },
   });
 
   return { success: true, data: { id } };

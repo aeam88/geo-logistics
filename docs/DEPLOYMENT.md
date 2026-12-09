@@ -29,7 +29,9 @@ VAPID_PRIVATE_KEY=tu_private_key
 UPSTASH_REDIS_REST_URL=https://tu-db.upstash.io
 UPSTASH_REDIS_REST_TOKEN=tu_token_rest
 
-# CORS
+# CORS (F9): sin esta variable no hay CORS (mismo origen, por defecto seguro).
+# Origen exacto del frontend, varios separados por coma, o `*` = reflejar
+# cualquiera (nunca se envía `*` junto a `Allow-Credentials`).
 ALLOWED_ORIGIN=https://tu-app.vercel.app
 
 # Mapa (opcional — default OpenStreetMap, sin key)
@@ -170,7 +172,7 @@ Vercel Dashboard → Logs para ver errores en tiempo real.
 | `NUXT_PUBLIC_MAP_ATTRIBUTION` | No | Atribución del mapa (obligatoria si cambias de proveedor) |
 | `AUTH_RATE_LIMIT_MAX` | No | Intentos de sign-in/sign-up por IP (default 30) |
 | `AUTH_RATE_LIMIT_WINDOW_MS` | No | Ventana del rate limit de auth (default 600000 = 10 min) |
-| `ALLOWED_ORIGIN` | No | Dominio para CORS |
+| `ALLOWED_ORIGIN` | No | Origen permitido por CORS (vacío = sin CORS / solo mismo origen; `*` refleja cualquier origen) |
 
 ---
 

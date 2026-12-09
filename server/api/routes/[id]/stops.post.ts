@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { db } from "../../../db";
-import { deliveryStops } from "../../../db/schema";
-import { requireDispatcher, sanitizeZodError } from "../../../utils/guards";
-import { eq } from "drizzle-orm";
+import { deliveryStops, routes } from "../../../db/schema";
+import { sanitizeZodError } from "../../../utils/guards";
+import { requireOrgDispatcher, orgFilter } from "../../../utils/tenant";
+import { logAudit } from "../../../utils/audit";
+import { eq, and } from "drizzle-orm";
 
 const stopSchema = z.object({
   clientName: z.string().min(1, "Client name is required"),
@@ -15,10 +17,15 @@ const stopSchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
-  await requireDispatcher(event);
+  const { session, organizationId: orgId } = await requireOrgDispatcher(event);
 
   const routeId = getRouterParam(event, "id");
   if (!routeId) throw createError({ statusCode: 400, statusMessage: "Missing route id" });
+
+  const route = await db.query.routes.findFirst({
+    where: and(eq(routes.id, routeId), orgFilter(orgId, routes.organizationId)),
+  });
+  if (!route) throw createError({ statusCode: 404, statusMessage: "Route not found" });
 
   const parseResult = stopSchema.safeParse(body);
   if (!parseResult.success) {
@@ -47,6 +54,15 @@ export default defineEventHandler(async (event) => {
     timeWindowEnd: parseResult.data.timeWindowEnd || null,
     createdAt: new Date(),
     updatedAt: new Date(),
+  });
+
+  await logAudit(event, {
+    organizationId: orgId,
+    userId: session.userId,
+    action: "create",
+    entityType: "stop",
+    entityId: id,
+    detail: { routeId, clientName: parseResult.data.clientName },
   });
 
   return { success: true, data: { id, stopOrder: maxOrder + 1 } };

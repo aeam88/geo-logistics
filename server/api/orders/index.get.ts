@@ -1,15 +1,15 @@
 import { db } from "../../db";
 import { orders, clients } from "../../db/schema";
-import { requireDispatcher } from "../../utils/guards";
+import { requireOrgDispatcher, orgFilter } from "../../utils/tenant";
 import { eq, isNull, and, desc } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
-  await requireDispatcher(event);
+  const { organizationId: orgId } = await requireOrgDispatcher(event);
 
   const query = getQuery(event);
   const statusFilter = query.status as "en_ruta" | "pendiente" | "asignada" | "entregada" | "fallida" | "cancelada" | undefined;
 
-  const conditions = [isNull(orders.deletedAt)];
+  const conditions = [isNull(orders.deletedAt), orgFilter(orgId, orders.organizationId)];
   if (statusFilter) {
     conditions.push(eq(orders.status, statusFilter));
   }
