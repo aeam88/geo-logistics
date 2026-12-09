@@ -28,6 +28,8 @@ let geoJsonLayer: L.GeoJSON | null = null;
 let stopsCluster: L.MarkerClusterGroup | null = null;
 let driversLayer: L.LayerGroup | null = null;
 
+const tileConfig = useTileConfig();
+
 const driverMarkers = new Map<string, L.Marker>();
 const mapContainer = ref<HTMLElement | null>(null);
 let moveDebounce: ReturnType<typeof setTimeout> | null = null;
@@ -80,8 +82,8 @@ onMounted(async () => {
     const center = props.initialCenter || [-33.456, -70.648];
     map = L.map(mapContainer.value).setView(center, 12);
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO'
+    L.tileLayer(tileConfig.url, {
+      attribution: tileConfig.attribution
     }).addTo(map);
 
     stopsCluster = L.markerClusterGroup({

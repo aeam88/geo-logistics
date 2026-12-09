@@ -12,6 +12,20 @@ export default defineNuxtConfig({
   modules: ['@nuxt/ui'],
   css: ['./app/assets/css/main.css'],
 
+  /**
+   * Tiles del mapa (Leaflet). CARTO exige `?key=` desde sep-2026, así que la
+   * URL es configurable: por defecto OpenStreetMap (sin key) y en producción
+   * se puede apuntar a CARTO con `NUXT_PUBLIC_MAP_TILE_URL`.
+   * `NUXT_PUBLIC_*` se lee en runtime, no hace falta rebuild en Vercel.
+   */
+  runtimeConfig: {
+    public: {
+      mapTileUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      mapAttribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    },
+  },
+
   app: {
     head: {
       title: 'GeoLogistics',

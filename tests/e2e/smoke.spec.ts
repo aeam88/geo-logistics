@@ -1,4 +1,11 @@
-import { test, expect, request as pwRequest, type APIRequestContext } from '@playwright/test'
+import { test, expect } from '@playwright/test'
+import {
+  DEMO_DISPATCHER,
+  login,
+  seedDemoData,
+  signUpDriver,
+  uniq,
+} from './helpers'
 
 /**
  * Smoke E2E (F7): autenticación + acceso por rol.
@@ -6,56 +13,6 @@ import { test, expect, request as pwRequest, type APIRequestContext } from '@pla
  * La suite corre contra un servidor propio (puerto 3100) con una DB SQLite
  * dedicada (`e2e.db`), así que el seed no toca la base de desarrollo local.
  */
-
-const DEMO_DISPATCHER = { email: 'dispatcher@demo.cl', password: 'demo1234' }
-
-// Misma fuente de verdad que playwright.config.ts (no se puede importar el
-// config desde un hook sin que Playwright lo parsee dos veces).
-const E2E_BASE_URL = `http://localhost:${process.env.E2E_PORT || 3100}`
-
-const uniq = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-
-/**
- * Espera a que Vue termine de hidratar. Sin esto, `fill()` puede llegar antes
- * de que existan los listeners de v-model y el formulario se envíe vacío.
- */
-async function waitForHydration(page: import('@playwright/test').Page) {
-  await page.waitForFunction(
-    () => !!document.querySelector('#__nuxt')?.__vue_app__,
-    undefined,
-    { timeout: 30_000 },
-  )
-}
-
-async function fillField(page: import('@playwright/test').Page, placeholder: string, value: string) {
-  const field = page.getByPlaceholder(placeholder)
-  await field.fill(value)
-  // Verifica que el valor no lo haya pisado el patch de Vue al hidratar
-  await expect(field).toHaveValue(value)
-}
-
-async function login(page: import('@playwright/test').Page, email: string, password: string) {
-  await page.goto('/login')
-  await waitForHydration(page)
-  await fillField(page, 'tu@email.com', email)
-  await fillField(page, '••••••••', password)
-  await page.getByRole('button', { name: 'Iniciar Sesión' }).click()
-}
-
-async function signUpDriver(api: APIRequestContext, email: string, password: string) {
-  const res = await api.post('/api/auth/sign-up/email', {
-    data: { name: 'Conductor E2E', email, password },
-  })
-  expect(res.ok(), `sign-up devolvió ${res.status()}`).toBeTruthy()
-  const body = (await res.json()) as { user?: { id?: string } }
-  expect(body.user?.id, 'sign-up no devolvió user.id').toBeTruthy()
-
-  const driverRes = await api.post('/api/drivers/register', {
-    data: { userId: body.user!.id, vehiclePlate: `E2E-${uniq().slice(-8).toUpperCase()}` },
-  })
-  expect(driverRes.ok(), `register devolvió ${driverRes.status()}`).toBeTruthy()
-  return body.user!.id!
-}
 
 test.describe('Visitante sin sesión', () => {
   test('la raiz redirige a /login', async ({ page }) => {
@@ -80,11 +37,11 @@ test.describe('Conductor', () => {
     const email = `driver+${uniq()}@e2e.test`
 
     await page.goto('/register')
-    await waitForHydration(page)
-    await fillField(page, 'Tu nombre', 'Conductor E2E')
-    await fillField(page, 'tu@email.com', email)
-    await fillField(page, '••••••••', 'Password123!')
-    await fillField(page, 'Ej: FL-99-PT', `E2E-${uniq().slice(-8).toUpperCase()}`)
+    await page.waitForFunction(() => !!document.querySelector('#__nuxt')?.__vue_app__)
+    await page.getByPlaceholder('Tu nombre').fill('Conductor E2E')
+    await page.getByPlaceholder('tu@email.com').fill(email)
+    await page.getByPlaceholder('••••••••').fill('Password123!')
+    await page.getByPlaceholder('Ej: FL-99-PT').fill(`E2E-${uniq().slice(-8).toUpperCase()}`)
     await page.getByRole('button', { name: 'Crear Cuenta' }).click()
 
     await expect(page).toHaveURL(/\/chofer/)
@@ -121,17 +78,8 @@ test.describe('Conductor', () => {
 })
 
 test.describe('Despachador', () => {
-  let api: APIRequestContext
-
   test.beforeAll(async () => {
-    // El seed limpia y recrea datos: por eso la suite tiene servidor y DB propios.
-    api = await pwRequest.newContext({ baseURL: E2E_BASE_URL })
-    const res = await api.post('/api/seed')
-    expect(res.ok(), `seed devolvió ${res.status()}`).toBeTruthy()
-  })
-
-  test.afterAll(async () => {
-    await api?.dispose()
+    await (await seedDemoData()).dispose()
   })
 
   test('login de dispatcher entra a /dashboard con datos', async ({ page }) => {
@@ -143,6 +91,20 @@ test.describe('Despachador', () => {
     await expect(page.getByText('Flota', { exact: true })).toBeVisible()
     // Los datos del seed aparecen (5 conductores) y no queda el spinner de carga
     await expect(page.getByText(/Todos \(\d+\)/)).toBeVisible()
+
+    // Regresión: CARTO exige API key desde sep-2026 y devolvía tiles con la
+    // marca de agua "API KEY REQUIRED". La URL ahora viene de runtimeConfig
+    // (default: OpenStreetMap). Si `useTileConfig()` devolviera vacío no se
+    // cargaría ningún tile y este assert fallaría igual.
+    // (Si cambias el proveedor vía NUXT_PUBLIC_MAP_TILE_URL, actualiza el regex.)
+    await expect(
+      page.locator('.leaflet-tile').first(),
+      'el mapa no cargó tiles de OpenStreetMap (runtimeConfig.public.mapTileUrl)',
+    ).toHaveAttribute(
+      'src',
+      /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png/,
+      { timeout: 20_000 },
+    )
   })
 
   test('logout vuelve a /login', async ({ page }) => {

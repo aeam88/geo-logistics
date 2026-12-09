@@ -4,7 +4,7 @@ import { db } from "../../db";
 import { drivers } from "../../db/schema";
 import { requireDriver, sanitizeZodError } from "../../utils/guards";
 import { applyRateLimit } from "../../utils/rateLimit";
-import { emitTelemetry } from "../../utils/telemetry";
+import { publishTelemetry } from "../../utils/telemetry";
 
 const updateSchema = z.object({
   lat: z.number().min(-90).max(90),
@@ -44,7 +44,7 @@ export default defineEventHandler(async (event) => {
     updatedAt: now,
   }).where(eq(drivers.id, driverRecord.id));
 
-  emitTelemetry({
+  await publishTelemetry(driverRecord.organizationId ?? null, {
     driverId: driverRecord.id,
     lat,
     lng,

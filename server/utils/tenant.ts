@@ -1,5 +1,6 @@
 import type { H3Event } from "h3";
 import { auth } from "./auth";
+import { sessionRequest } from "./guards";
 
 export interface TenantContext {
   organizationId: string | null;
@@ -8,7 +9,7 @@ export interface TenantContext {
 }
 
 export async function getTenantContext(event: H3Event): Promise<TenantContext> {
-  const request = toWebRequest(event);
+  const request = sessionRequest(event);
 
   let session: any;
   try {

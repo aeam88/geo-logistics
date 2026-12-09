@@ -3,16 +3,37 @@ import { auth } from "./auth";
 
 export type UserRole = "admin" | "dispatcher" | "driver";
 
+/**
+ * Request de sesión para Better Auth.
+ *
+ * NO se usa `toWebRequest(event)`: esa función construye el Request con
+ * `body: getRequestWebStream(event)`, lo que drena el body del request en
+ * segundo plano. Si después se llama `readBody(event)` —como hacen el GPS
+ * (`drivers/update`), el historial (`history/batch`) y las entregas
+ * (`stops/[id]/deliver|fail`)— el stream ya terminó y la petición se cuelga
+ * para siempre esperando datos que nunca llegan.
+ *
+ * Better Auth solo necesita headers, URL y método, así que el Request se arma
+ * sin body y el stream queda intacto para `readBody()`.
+ */
+export function sessionRequest(event: H3Event): Request {
+  return new Request(getRequestURL(event), {
+    method: event.method,
+    headers: event.headers,
+  });
+}
+
 export interface SessionContext {
   userId: string;
   name: string;
   email: string;
   role: UserRole;
+  organizationId: string | null;
   sessionToken: string;
 }
 
 export async function requireSession(event: H3Event): Promise<SessionContext> {
-  const request = toWebRequest(event);
+  const request = sessionRequest(event);
 
   let session: any;
   try {
@@ -36,6 +57,7 @@ export async function requireSession(event: H3Event): Promise<SessionContext> {
       name: session.user.name,
       email: session.user.email,
       role: session.user.role as UserRole,
+      organizationId: (session.user as { organizationId?: string }).organizationId ?? null,
       sessionToken: session.session.token,
     };
   }
@@ -54,6 +76,7 @@ export async function requireSession(event: H3Event): Promise<SessionContext> {
       name: "Dev Bypass",
       email: "dev@localhost",
       role: "admin",
+      organizationId: null,
       sessionToken: "dev_bypass_token",
     };
   }
