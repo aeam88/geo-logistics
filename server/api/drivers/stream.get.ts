@@ -34,7 +34,7 @@ const RESUBSCRIBE_MAX_MS = 30_000;
  * bus local), que es lo que usan los tests unitarios.
  */
 export default defineEventHandler(async (event) => {
-  applyRateLimit(event, { maxRequests: 5, windowMs: 10000, keyPrefix: "sse" });
+  await applyRateLimit(event, { maxRequests: 5, windowMs: 10000, keyPrefix: "sse" });
 
   const session = await requireDispatcher(event);
   const organizationId = session.organizationId ?? null;

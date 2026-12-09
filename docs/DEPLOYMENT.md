@@ -165,8 +165,11 @@ Vercel Dashboard → Logs para ver errores en tiempo real.
 | `VAPID_PRIVATE_KEY` | Sí | Para push notifications |
 | `UPSTASH_REDIS_REST_URL` | Sí (prod) | Redis para tiempo real entre instancias |
 | `UPSTASH_REDIS_REST_TOKEN` | Sí (prod) | Token REST de Upstash |
+| `TELEMETRY_PUBLISH_INTERVAL_MS` | No | Publish de GPS a Redis por conductor (default 30000 = 30s) |
 | `NUXT_PUBLIC_MAP_TILE_URL` | No | Tiles del mapa (default: OpenStreetMap) |
 | `NUXT_PUBLIC_MAP_ATTRIBUTION` | No | Atribución del mapa (obligatoria si cambias de proveedor) |
+| `AUTH_RATE_LIMIT_MAX` | No | Intentos de sign-in/sign-up por IP (default 30) |
+| `AUTH_RATE_LIMIT_WINDOW_MS` | No | Ventana del rate limit de auth (default 600000 = 10 min) |
 | `ALLOWED_ORIGIN` | No | Dominio para CORS |
 
 ---

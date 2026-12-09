@@ -37,11 +37,46 @@ de bienvenida para que el navegador dispare `onopen` al instante, heartbeat cada
 25s y reintenta la suscripción a Redis con backoff. Sin `UPSTASH_REDIS_REST_*`
 configuradas queda el bus local, que es lo que usan los tests unitarios.
 
+**Corte de comandos (plan free de Upstash: 500k comandos/mes):** el publish a
+Redis se hace como máximo una vez por conductor cada
+`TELEMETRY_PUBLISH_INTERVAL_MS` (default **30s**), salvo cambio de estado
+(`idle → en_ruta → offline`), que siempre se publica. El **bus local no se
+recorta** (cuesta cero comandos): la misma instancia sigue recibiendo las
+posiciones cada 10s.
+
+| Por conductor activo | Antes | Ahora |
+|---|---|---|
+| Publish GPS | 259.200/mes | **86.400/mes** |
+| Rate limit `telemetry` | 259.200/mes | 0 (local) |
+| Rate limit `history-batch` | 86.400/mes | 0 (local) |
+| **Total** | **604.800/mes** ❌ | **86.400/mes** ✅ |
+
+→ **~5.8 conductores** en el plan free. Sube el intervalo a `60000` si necesitas
+más margen (duplica la capacidad).
+
 > ⚠️ **Bug corregido en F8**: `toWebRequest(event)` construía el `Request` *con*
 > body, lo que drenaba el stream en segundo plano. Cualquier endpoint
 > autenticado que llamara `readBody()` después (GPS, historial, entregas) se
 > colgaba para siempre. Ahora `sessionRequest()` arma un `Request` sin body
 > (Better Auth solo necesita headers). Ver `server/utils/guards.ts`.
+
+### Rate limiting
+Ventana fija **compartida entre instancias** en Redis: `checkRateLimit` ejecuta
+un único `EVAL` (INCR + PEXPIRE + PTTL) por request, así el límite real es el
+configurado y no N× (una instancia por cada request serverless). Si Redis no
+está configurado o falla, se degrada al contador local en memoria — nunca se
+bloquea la app por un fallo de Redis.
+
+| Endpoint | Compartido | Motivo |
+|---|---|---|
+| `auth` (sign-in/sign-up) | ✅ Redis | Fuerza bruta cruzando instancias; volumen bajísimo |
+| `sse` | ✅ Redis | Conexiones esporádicas |
+| `telemetry` / `history-batch` | ❌ local | Llegan cada 10-30s por conductor: 1 EVAL por request costaría ~259k comandos/mes por conductor. Es una red de seguridad por instancia, no un control de acceso |
+
+Además, los endpoints de **credenciales** (`sign-in`, `sign-up`,
+`forget-password`, `reset-password`, `change-password`) tienen límite propio
+contra fuerza bruta: `AUTH_RATE_LIMIT_MAX` / `AUTH_RATE_LIMIT_WINDOW_MS`
+(default 30 intentos cada 10 minutos por IP).
 
 ### GIS sin PostGIS
 Polígonos de reparto serializados como GeoJSON en campos `text`. Fórmula de Haversine inyectada en Drizzle para búsquedas de proximidad.
@@ -142,7 +177,7 @@ Service Worker con cache strategies (network-first para API, cache-first para as
 │       ├── guards.ts                   # Auth con timeout de 2s
 │       ├── tenant.ts                   # Contexto multi-tenant
 │       ├── telemetry.ts               # Bus de eventos SSE
-│       ├── rateLimit.ts               # Rate limiting en memoria
+│       ├── rateLimit.ts               # Rate limiting distribuido (Redis) + fallback local
 │       ├── zonesCache.ts              # Cache de zonas con TTL 1h
 │       ├── gpsArchive.ts             # Archivado de GPS antiguo
 │       ├── pushNotifications.ts       # Envío de push notifications
@@ -339,4 +374,4 @@ https://github.com/user-attachments/assets/eedf1c53-d2c0-4861-a513-68a80f6f180c
 | **F6** | ✅ | Analytics: Métricas de flota, exportación CSV |
 | **F6.1** | ✅ | UX: Toast, confirm modal, validación, skeleton, filtros persistentes, evidence lazy load, session refresh, offline cache, click guard |
 | **F7** | ✅ | DevOps: CI/CD (lint, typecheck, tests, build), E2E con Playwright, pipeline de migraciones. *Pendiente: Docker + entorno staging* |
-| **F8** | 🔄 | Tiempo real: SSE + Redis pub/sub (Upstash) entre instancias, heartbeat, dedupe y fix del cuelgue en endpoints autenticados. *Pendiente: rate limit distribuido en Redis y rate limit en auth* |
+| **F8** | ✅ | Tiempo real: SSE + Redis pub/sub (Upstash) entre instancias, heartbeat, dedupe, rate limit distribuido en Redis y rate limit en auth. *Fix del cuelgue en endpoints autenticados (`toWebRequest` + `readBody`)* |

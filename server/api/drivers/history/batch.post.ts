@@ -16,7 +16,8 @@ const batchSchema = z.object({
 });
 
 export default defineEventHandler(async (event) => {
-  applyRateLimit(event, { maxRequests: 30, windowMs: 60000, keyPrefix: "history-batch" });
+  // Mismo motivo que `telemetry`: volumen alto, límite local (ver rateLimit.ts)
+  await applyRateLimit(event, { maxRequests: 30, windowMs: 60000, keyPrefix: "history-batch", shared: false });
 
   const session = await requireDriver(event);
 

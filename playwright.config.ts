@@ -41,6 +41,10 @@ export default defineConfig({
       DATABASE_AUTH_TOKEN: '',
       BETTER_AUTH_URL: baseURL,
       BETTER_AUTH_SECRET: 'e2e-only-secret-key-with-at-least-32-characters',
+      // La suite hace ~8 sign-in/sign-up por corrida; con Redis configurado el
+      // contador de `auth` es compartido (mismo IP), así que se sube el límite
+      // para que correr la suite varias veces seguidas no dispare 429.
+      AUTH_RATE_LIMIT_MAX: '500',
     },
   },
 })
