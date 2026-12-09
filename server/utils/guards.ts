@@ -30,6 +30,12 @@ export interface SessionContext {
   role: UserRole;
   organizationId: string | null;
   sessionToken: string;
+  /**
+   * `true` cuando la request no tenía sesión y se usó el bypass de desarrollo
+   * (`x-bypass-auth` + `NODE_ENV=development`). Es la única vía legítima para
+   * llegar con `organizationId: null` (ver `requireOrg()` en `tenant.ts`).
+   */
+  isDevBypass: boolean;
 }
 
 export async function requireSession(event: H3Event): Promise<SessionContext> {
@@ -59,6 +65,7 @@ export async function requireSession(event: H3Event): Promise<SessionContext> {
       role: session.user.role as UserRole,
       organizationId: (session.user as { organizationId?: string }).organizationId ?? null,
       sessionToken: session.session.token,
+      isDevBypass: false,
     };
   }
 
@@ -78,6 +85,7 @@ export async function requireSession(event: H3Event): Promise<SessionContext> {
       role: "admin",
       organizationId: null,
       sessionToken: "dev_bypass_token",
+      isDevBypass: true,
     };
   }
 

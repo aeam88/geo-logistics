@@ -16,18 +16,18 @@ describe("Zones Cache", () => {
   });
 
   it("returns empty array when no zones exist", async () => {
-    const result = await getCachedZones();
+    const result = await getCachedZones("org-test");
     expect(result).toEqual([]);
   });
 
   it("caches results and returns cached data on second call", async () => {
     const { db } = await import("../server/db");
 
-    const result1 = await getCachedZones();
+    const result1 = await getCachedZones("org-test");
     expect(db.select).toHaveBeenCalled();
 
     vi.clearAllMocks();
-    const result2 = await getCachedZones();
+    const result2 = await getCachedZones("org-test");
     expect(db.select).not.toHaveBeenCalled();
     expect(result2).toEqual(result1);
   });
@@ -35,12 +35,12 @@ describe("Zones Cache", () => {
   it("refreshes cache after invalidation", async () => {
     const { db } = await import("../server/db");
 
-    await getCachedZones();
+    await getCachedZones("org-test");
     vi.clearAllMocks();
 
     invalidateZonesCache();
 
-    await getCachedZones();
+    await getCachedZones("org-test");
     expect(db.select).toHaveBeenCalled();
   });
 });

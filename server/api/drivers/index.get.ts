@@ -1,10 +1,10 @@
 import { db } from "../../db";
 import { drivers, vehicles } from "../../db/schema";
-import { requireDispatcher } from "../../utils/guards";
-import { isNull, eq } from "drizzle-orm";
+import { requireOrgDispatcher, orgFilter } from "../../utils/tenant";
+import { isNull, eq, and } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
-  await requireDispatcher(event);
+  const { organizationId: orgId } = await requireOrgDispatcher(event);
 
   const list = await db
     .select({
@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
     })
     .from(drivers)
     .leftJoin(vehicles, eq(drivers.vehicleId, vehicles.id))
-    .where(isNull(drivers.deletedAt))
+    .where(and(isNull(drivers.deletedAt), orgFilter(orgId, drivers.organizationId)))
     .all();
 
   return { success: true, data: list };

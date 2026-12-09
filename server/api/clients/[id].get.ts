@@ -1,10 +1,10 @@
 import { db } from "../../db";
 import { clients } from "../../db/schema";
-import { requireDispatcher } from "../../utils/guards";
+import { requireOrgDispatcher, orgFilter } from "../../utils/tenant";
 import { eq, and, isNull } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
-  await requireDispatcher(event);
+  const { organizationId: orgId } = await requireOrgDispatcher(event);
 
   const id = getRouterParam(event, "id");
   if (!id) throw createError({ statusCode: 400, statusMessage: "Missing client id" });
@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   const client = await db
     .select()
     .from(clients)
-    .where(and(eq(clients.id, id), isNull(clients.deletedAt)))
+    .where(and(eq(clients.id, id), orgFilter(orgId, clients.organizationId), isNull(clients.deletedAt)))
     .get();
 
   if (!client) throw createError({ statusCode: 404, statusMessage: "Client not found" });

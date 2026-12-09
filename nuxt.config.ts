@@ -55,11 +55,12 @@ export default defineNuxtConfig({
         },
       },
       '/api/**': {
+        // CORS (si procede) lo concede `server/middleware/security.ts` en
+        // runtime: aquí no se puede saber el origen pedido, y fijarlo en
+        // caliente chocaba con `Access-Control-Allow-Credentials`.
         headers: {
-          'Access-Control-Allow-Origin': process.env.ALLOWED_ORIGIN || '*',
           'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
           'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-bypass-auth',
-          'Access-Control-Allow-Credentials': 'true',
         },
       },
       '/_nuxt/**': {

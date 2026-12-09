@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { db } from "../../db";
 import { routes } from "../../db/schema";
-import { requireDispatcher, sanitizeZodError } from "../../utils/guards";
+import { sanitizeZodError } from "../../utils/guards";
+import { requireOrgDispatcher } from "../../utils/tenant";
+import { logAudit } from "../../utils/audit";
 
 const routeSchema = z.object({
   driverId: z.string().min(1, "Driver is required"),
@@ -13,7 +15,7 @@ const routeSchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
-  await requireDispatcher(event);
+  const { session, organizationId: orgId } = await requireOrgDispatcher(event);
   const parseResult = routeSchema.safeParse(body);
 
   if (!parseResult.success) {
@@ -28,9 +30,19 @@ export default defineEventHandler(async (event) => {
   await db.insert(routes).values({
     id,
     ...parseResult.data,
+    organizationId: orgId,
     status: "pendiente",
     createdAt: now,
     updatedAt: now,
+  });
+
+  await logAudit(event, {
+    organizationId: orgId,
+    userId: session.userId,
+    action: "create",
+    entityType: "route",
+    entityId: id,
+    detail: { date: parseResult.data.date, driverId: parseResult.data.driverId },
   });
 
   return { success: true, data: { id } };

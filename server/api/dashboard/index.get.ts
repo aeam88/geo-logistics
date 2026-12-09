@@ -1,16 +1,32 @@
 import { db } from "../../db";
-import { deliveryStops, drivers } from "../../db/schema";
-import { requireDispatcher } from "../../utils/guards";
-import { isNull } from "drizzle-orm";
+import { deliveryStops, drivers, routes } from "../../db/schema";
+import { requireOrgDispatcher, orgFilter } from "../../utils/tenant";
+import { isNull, and, inArray, sql } from "drizzle-orm";
 import { getCachedZones } from "../../utils/zonesCache";
 
 export default defineEventHandler(async (event) => {
-  await requireDispatcher(event);
+  const { organizationId: orgId } = await requireOrgDispatcher(event);
+
+  const orgRoutes = await db
+    .select({ id: routes.id })
+    .from(routes)
+    .where(and(isNull(routes.deletedAt), orgFilter(orgId, routes.organizationId)));
+  const routeIds = orgRoutes.map((r) => r.id);
 
   const [zonesList, stopsList, driversList] = await Promise.all([
-    getCachedZones(),
-    db.select().from(deliveryStops).where(isNull(deliveryStops.deletedAt)),
-    db.select().from(drivers).where(isNull(drivers.deletedAt)),
+    getCachedZones(orgId),
+    db
+      .select()
+      .from(deliveryStops)
+      .where(
+        routeIds.length > 0
+          ? and(isNull(deliveryStops.deletedAt), inArray(deliveryStops.routeId, routeIds))
+          : sql`0 = 1`
+      ),
+    db
+      .select()
+      .from(drivers)
+      .where(and(isNull(drivers.deletedAt), orgFilter(orgId, drivers.organizationId))),
   ]);
 
   return {

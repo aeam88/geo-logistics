@@ -1,36 +1,29 @@
 import { db } from "../../db";
 import { user } from "../../db/schema";
-import { requireAdmin } from "../../utils/guards";
-import { eq } from "drizzle-orm";
+import { requireOrgAdmin, orgFilter } from "../../utils/tenant";
+import { eq, isNull, or, and } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
-  const session = await requireAdmin(event);
+  const { organizationId: orgId } = await requireOrgAdmin(event);
 
-  const orgId = (session as any).organizationId;
+  // Usuarios de la propia organización + usuarios sin organización (huérfanos:
+  // aún no pertenecen a ningún tenant, no filtran datos de nadie y el admin
+  // necesita verlos para poder asignarlos). Nunca se devuelven usuarios de
+  // otra empresa.
+  const scope = orgId
+    ? or(eq(user.organizationId, orgId), isNull(user.organizationId))
+    : and(orgFilter(orgId, user.organizationId));
 
-  let usersList;
-  if (orgId) {
-    usersList = await db
-      .select({
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        createdAt: user.createdAt,
-      })
-      .from(user)
-      .where(eq(user.organizationId, orgId));
-  } else {
-    usersList = await db
-      .select({
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        createdAt: user.createdAt,
-      })
-      .from(user);
-  }
+  const usersList = await db
+    .select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      createdAt: user.createdAt,
+    })
+    .from(user)
+    .where(scope);
 
   return {
     success: true,

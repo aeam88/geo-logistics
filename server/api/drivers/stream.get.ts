@@ -1,5 +1,5 @@
 import { createEventStream, setHeaders } from "h3";
-import { requireDispatcher } from "../../utils/guards";
+import { requireOrgDispatcher } from "../../utils/tenant";
 import { applyRateLimit } from "../../utils/rateLimit";
 import {
   getRedis,
@@ -36,8 +36,7 @@ const RESUBSCRIBE_MAX_MS = 30_000;
 export default defineEventHandler(async (event) => {
   await applyRateLimit(event, { maxRequests: 5, windowMs: 10000, keyPrefix: "sse" });
 
-  const session = await requireDispatcher(event);
-  const organizationId = session.organizationId ?? null;
+  const { organizationId } = await requireOrgDispatcher(event);
 
   setHeaders(event, {
     "Content-Type": "text/event-stream",
@@ -58,6 +57,10 @@ export default defineEventHandler(async (event) => {
 
   const pushUpdate = (data: TelemetryData) => {
     if (closed) return;
+
+    // El bus local es de proceso: sin este filtro un despachador vería el GPS
+    // de flotas de otras organizaciones que publican en la misma instancia.
+    if (organizationId !== null && data.organizationId !== organizationId) return;
 
     const key = `${data.driverId}|${data.lat}|${data.lng}|${data.status}`;
     if (seen.has(key)) return;

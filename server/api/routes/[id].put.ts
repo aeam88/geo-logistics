@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { db } from "../../db";
 import { routes, deliveryStops, drivers } from "../../db/schema";
-import { requireDispatcher, sanitizeZodError } from "../../utils/guards";
+import { sanitizeZodError } from "../../utils/guards";
+import { requireOrgDispatcher, orgFilter } from "../../utils/tenant";
+import { logAudit } from "../../utils/audit";
 import { eq, and, isNull, count as drizzleCount } from "drizzle-orm";
 import { sendPushNotification } from "../../utils/pushNotifications";
 
@@ -16,7 +18,7 @@ const routeUpdateSchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
-  await requireDispatcher(event);
+  const { session, organizationId: orgId } = await requireOrgDispatcher(event);
 
   const id = getRouterParam(event, "id");
   if (!id) throw createError({ statusCode: 400, statusMessage: "Missing route id" });
@@ -28,7 +30,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const currentRoute = await db.query.routes.findFirst({
-    where: and(eq(routes.id, id), isNull(routes.deletedAt)),
+    where: and(eq(routes.id, id), orgFilter(orgId, routes.organizationId), isNull(routes.deletedAt)),
   });
 
   if (!currentRoute) {
@@ -62,13 +64,13 @@ export default defineEventHandler(async (event) => {
   await db
     .update(routes)
     .set({ ...updates, updatedAt: new Date() })
-    .where(and(eq(routes.id, id), isNull(routes.deletedAt)));
+    .where(and(eq(routes.id, id), orgFilter(orgId, routes.organizationId), isNull(routes.deletedAt)));
 
   if (parseResult.data.status === "despachada") {
     const driverId = parseResult.data.driverId || currentRoute.driverId;
     if (driverId) {
       const driverRecord = await db.query.drivers.findFirst({
-        where: eq(drivers.id, driverId),
+        where: and(eq(drivers.id, driverId), orgFilter(orgId, drivers.organizationId)),
       });
 
       if (driverRecord) {
@@ -81,6 +83,15 @@ export default defineEventHandler(async (event) => {
       }
     }
   }
+
+  await logAudit(event, {
+    organizationId: orgId,
+    userId: session.userId,
+    action: "update",
+    entityType: "route",
+    entityId: id,
+    detail: { fields: Object.keys(parseResult.data) },
+  });
 
   return { success: true, message: "Route updated" };
 });

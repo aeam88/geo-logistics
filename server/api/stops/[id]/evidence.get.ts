@@ -1,10 +1,10 @@
 import { db } from "../../../db";
-import { deliveryEvidences } from "../../../db/schema";
-import { requireDispatcher } from "../../../utils/guards";
-import { eq } from "drizzle-orm";
+import { deliveryEvidences, deliveryStops, routes } from "../../../db/schema";
+import { requireOrgDispatcher, orgFilter } from "../../../utils/tenant";
+import { eq, and } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
-  await requireDispatcher(event);
+  const { organizationId: orgId } = await requireOrgDispatcher(event);
 
   const stopId = getRouterParam(event, "id");
   if (!stopId) throw createError({ statusCode: 400, statusMessage: "Missing stop id" });
@@ -19,7 +19,9 @@ export default defineEventHandler(async (event) => {
       createdAt: deliveryEvidences.createdAt,
     })
     .from(deliveryEvidences)
-    .where(eq(deliveryEvidences.stopId, stopId))
+    .innerJoin(deliveryStops, eq(deliveryEvidences.stopId, deliveryStops.id))
+    .innerJoin(routes, eq(deliveryStops.routeId, routes.id))
+    .where(and(eq(deliveryEvidences.stopId, stopId), orgFilter(orgId, routes.organizationId)))
     .all();
 
   return { success: true, data: evidences };

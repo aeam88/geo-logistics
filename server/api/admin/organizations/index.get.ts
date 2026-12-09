@@ -1,15 +1,15 @@
 import { db } from "../../../db";
 import { organizations } from "../../../db/schema";
-import { requireAdmin } from "../../../utils/guards";
-import { isNull } from "drizzle-orm";
+import { requireOrgAdmin, orgFilter } from "../../../utils/tenant";
+import { isNull, and } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
-  await requireAdmin(event);
+  const { organizationId: orgId } = await requireOrgAdmin(event);
 
   const list = await db
     .select()
     .from(organizations)
-    .where(isNull(organizations.deletedAt));
+    .where(and(isNull(organizations.deletedAt), orgFilter(orgId, organizations.id)));
 
   return { success: true, data: list };
 });

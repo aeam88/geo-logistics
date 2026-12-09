@@ -1,10 +1,10 @@
 import { db } from "../../db";
 import { routes, deliveryStops, drivers, locationHistory } from "../../db/schema";
-import { requireDispatcher } from "../../utils/guards";
+import { requireOrgDispatcher, orgFilter } from "../../utils/tenant";
 import { eq, and, isNull, gte, lte, count as drizzleCount, sql, desc } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
-  await requireDispatcher(event);
+  const { organizationId: orgId } = await requireOrgDispatcher(event);
 
   const query = getQuery(event);
   const dateFrom = (query.from as string) || new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split("T")[0]!;
@@ -13,6 +13,7 @@ export default defineEventHandler(async (event) => {
 
   const routeConditions = [
     isNull(routes.deletedAt),
+    orgFilter(orgId, routes.organizationId),
     gte(routes.date, dateFrom),
     lte(routes.date, dateTo),
   ];
@@ -31,6 +32,10 @@ export default defineEventHandler(async (event) => {
   const stopConditions = [isNull(deliveryStops.deletedAt)];
   if (routeIds.length > 0) {
     stopConditions.push(sql`${deliveryStops.routeId} IN ${routeIds.map(r => r.id)}`);
+  } else {
+    // Sin rutas de la organización no hay paradas que contar (evita contar
+    // paradas de otras empresas en el caso borde de una org sin rutas).
+    stopConditions.push(sql`0 = 1`);
   }
 
   const [totalStops, deliveredStops, failedStops] = await Promise.all([
@@ -60,6 +65,7 @@ export default defineEventHandler(async (event) => {
     .where(and(
       isNull(deliveryStops.deletedAt),
       eq(deliveryStops.status, "entregado"),
+      orgFilter(orgId, routes.organizationId),
       gte(routes.date, dateFrom),
       lte(routes.date, dateTo)
     ))
@@ -74,19 +80,19 @@ export default defineEventHandler(async (event) => {
       completed: sql<number>`SUM(CASE WHEN ${routes.status} = 'completada' THEN 1 ELSE 0 END)`,
     })
     .from(routes)
-    .where(and(isNull(routes.deletedAt), gte(routes.date, dateFrom), lte(routes.date, dateTo)))
+    .where(and(isNull(routes.deletedAt), orgFilter(orgId, routes.organizationId), gte(routes.date, dateFrom), lte(routes.date, dateTo)))
     .groupBy(routes.date)
     .orderBy(routes.date);
 
   const activeDrivers = await db
     .select({ total: drizzleCount() })
     .from(drivers)
-    .where(and(isNull(drivers.deletedAt), eq(drivers.status, "en_ruta")));
+    .where(and(isNull(drivers.deletedAt), orgFilter(orgId, drivers.organizationId), eq(drivers.status, "en_ruta")));
 
   const totalDriversCount = await db
     .select({ total: drizzleCount() })
     .from(drivers)
-    .where(isNull(drivers.deletedAt));
+    .where(and(isNull(drivers.deletedAt), orgFilter(orgId, drivers.organizationId)));
 
   return {
     success: true,

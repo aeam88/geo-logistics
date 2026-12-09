@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { db } from "../../db";
 import { dispatchZones } from "../../db/schema";
-import { requireDispatcher, sanitizeZodError } from "../../utils/guards";
+import { sanitizeZodError } from "../../utils/guards";
+import { requireOrgDispatcher } from "../../utils/tenant";
+import { logAudit } from "../../utils/audit";
 import { invalidateZonesCache } from "../../utils/zonesCache";
 
 const zoneSchema = z.object({
@@ -16,7 +18,7 @@ export default defineEventHandler(async (event) => {
     const body = await readBody(event);
     console.log("[API /zones POST] Body:", body?.name);
 
-    await requireDispatcher(event);
+    const { session, organizationId: orgId } = await requireOrgDispatcher(event);
 
     const parseResult = zoneSchema.safeParse(body);
     if (!parseResult.success) {
@@ -48,6 +50,7 @@ export default defineEventHandler(async (event) => {
 
     await db.insert(dispatchZones).values({
       id,
+      organizationId: orgId,
       name: parseResult.data.name,
       geometryJson: parseResult.data.geometryJson,
       createdAt: now,
@@ -56,6 +59,16 @@ export default defineEventHandler(async (event) => {
 
     console.log("[API /zones POST] Success. ID:", id);
     invalidateZonesCache();
+
+    await logAudit(event, {
+      organizationId: orgId,
+      userId: session.userId,
+      action: "create",
+      entityType: "zone",
+      entityId: id,
+      detail: { name: parseResult.data.name },
+    });
+
     return { success: true, data: { id } };
   } catch (err: any) {
     console.error("[API /zones POST] ERROR:", err?.statusCode, err?.statusMessage);

@@ -6,6 +6,8 @@ export interface TelemetryData {
   lng: number;
   status: "idle" | "en_ruta" | "offline";
   vehiclePlate: string;
+  /** Tenant del publicador: el bus local es de proceso y debe filtrar por org. */
+  organizationId?: string | null;
 }
 
 export type TelemetryListener = (data: TelemetryData) => void | Promise<void>;
@@ -87,7 +89,7 @@ export async function publishTelemetry(
   organizationId: string | null,
   data: TelemetryData
 ): Promise<void> {
-  emitTelemetry(data);
+  emitTelemetry({ ...data, organizationId });
 
   const redis = getRedis();
   if (!redis) return;

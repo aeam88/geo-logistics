@@ -1,17 +1,17 @@
 import { db } from "../../db";
 import { drivers } from "../../db/schema";
-import { requireDispatcher } from "../../utils/guards";
-import { isNull, count as drizzleCount } from "drizzle-orm";
+import { requireOrgDispatcher, orgFilter } from "../../utils/tenant";
+import { isNull, and, count as drizzleCount } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
-  await requireDispatcher(event);
+  const { organizationId: orgId } = await requireOrgDispatcher(event);
 
   const query = getQuery(event);
   const page = Math.max(1, parseInt(query.page as string) || 1);
   const limit = Math.min(50, Math.max(1, parseInt(query.limit as string) || 20));
   const offset = (page - 1) * limit;
 
-  const whereClause = isNull(drivers.deletedAt);
+  const whereClause = and(isNull(drivers.deletedAt), orgFilter(orgId, drivers.organizationId));
 
   const [driversList, countResult] = await Promise.all([
     db.select().from(drivers).where(whereClause).limit(limit).offset(offset),
