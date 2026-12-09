@@ -13,7 +13,10 @@ const updateSchema = z.object({
 });
 
 export default defineEventHandler(async (event) => {
-  applyRateLimit(event, { maxRequests: 60, windowMs: 60000, keyPrefix: "telemetry" });
+  // `shared: false`: llega cada 10s por conductor → 1 EVAL por request costaría
+  // ~259k comandos/mes por conductor en Upstash. El límite por instancia basta
+  // aquí (no es un endpoint de credenciales).
+  await applyRateLimit(event, { maxRequests: 60, windowMs: 60000, keyPrefix: "telemetry", shared: false });
 
   const session = await requireDriver(event);
 

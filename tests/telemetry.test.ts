@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   registerTelemetryListener,
   unregisterTelemetryListener,
@@ -150,9 +150,13 @@ describe("publishTelemetry (bus local + Redis)", () => {
     const listener = vi.fn();
     registerTelemetryListener(listener);
 
-    await expect(publishTelemetry(null, sampleData)).resolves.toBeUndefined();
+    // driverId propio: el corte de publicación es por conductor
+    const data: TelemetryData = { ...sampleData, driverId: "drv-redis-fail" };
+
+    await expect(publishTelemetry(null, data)).resolves.toBeUndefined();
 
     expect(listener).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledTimes(1);
     expect(consoleSpy).toHaveBeenCalledWith(
       "[Telemetry] No se pudo publicar en Redis:",
       "redis caido"
@@ -160,5 +164,85 @@ describe("publishTelemetry (bus local + Redis)", () => {
 
     unregisterTelemetryListener(listener);
     consoleSpy.mockRestore();
+  });
+});
+
+describe("publishTelemetry — corte de comandos (plan free de Upstash)", () => {
+  const base: TelemetryData = {
+    driverId: "drv-throttle",
+    lat: -33.4,
+    lng: -70.6,
+    status: "en_ruta",
+    vehiclePlate: "T-01",
+  };
+
+  const ORIGINAL_INTERVAL = process.env.TELEMETRY_PUBLISH_INTERVAL_MS;
+  const mockPublish = () => {
+    const publish = vi.fn().mockResolvedValue(1);
+    vi.mocked(getRedis).mockReturnValue({
+      publish,
+    } as unknown as ReturnType<typeof getRedis>);
+    return publish;
+  };
+
+  afterEach(() => {
+    if (ORIGINAL_INTERVAL === undefined) delete process.env.TELEMETRY_PUBLISH_INTERVAL_MS;
+    else process.env.TELEMETRY_PUBLISH_INTERVAL_MS = ORIGINAL_INTERVAL;
+  });
+
+  it("publica como máximo una vez por conductor dentro de la ventana", async () => {
+    process.env.TELEMETRY_PUBLISH_INTERVAL_MS = "200";
+    const publish = mockPublish();
+    const driverId = "drv-ventana";
+
+    await publishTelemetry("org-1", { ...base, driverId, lat: -33.1 });
+    await publishTelemetry("org-1", { ...base, driverId, lat: -33.2 });
+    expect(publish).toHaveBeenCalledTimes(1);
+
+    await new Promise((resolve) => setTimeout(resolve, 250));
+
+    await publishTelemetry("org-1", { ...base, driverId, lat: -33.3 });
+    expect(publish).toHaveBeenCalledTimes(2);
+  });
+
+  it("publica siempre al cambiar de estado, aunque sea dentro de la ventana", async () => {
+    process.env.TELEMETRY_PUBLISH_INTERVAL_MS = "60000";
+    const publish = mockPublish();
+    const driverId = "drv-estado";
+
+    await publishTelemetry("org-1", { ...base, driverId, status: "en_ruta" });
+    await publishTelemetry("org-1", { ...base, driverId, status: "idle" });
+    await publishTelemetry("org-1", { ...base, driverId, status: "offline" });
+
+    expect(publish).toHaveBeenCalledTimes(3);
+  });
+
+  it("el bus local no se recorta (cuesta cero comandos)", async () => {
+    process.env.TELEMETRY_PUBLISH_INTERVAL_MS = "60000";
+    const publish = mockPublish();
+    const listener = vi.fn();
+    registerTelemetryListener(listener);
+    const driverId = "drv-local";
+
+    await publishTelemetry("org-1", { ...base, driverId, lat: -33.1 });
+    await publishTelemetry("org-1", { ...base, driverId, lat: -33.2 });
+    await publishTelemetry("org-1", { ...base, driverId, lat: -33.3 });
+
+    expect(listener).toHaveBeenCalledTimes(3);
+    expect(publish).toHaveBeenCalledTimes(1);
+
+    unregisterTelemetryListener(listener);
+  });
+
+  it("TELEMETRY_PUBLISH_INTERVAL_MS=0 desactiva el corte", async () => {
+    process.env.TELEMETRY_PUBLISH_INTERVAL_MS = "0";
+    const publish = mockPublish();
+    const driverId = "drv-sin-corte";
+
+    await publishTelemetry("org-1", { ...base, driverId, lat: -33.1 });
+    await publishTelemetry("org-1", { ...base, driverId, lat: -33.2 });
+    await publishTelemetry("org-1", { ...base, driverId, lat: -33.3 });
+
+    expect(publish).toHaveBeenCalledTimes(3);
   });
 });
