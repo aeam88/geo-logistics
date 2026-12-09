@@ -62,6 +62,8 @@ const emit = defineEmits<{
   (e: 'saved', zone: { id: string; name: string }): void;
 }>();
 
+const tileConfig = useTileConfig();
+
 const toast = useToast();
 const mapContainer = ref<HTMLElement | null>(null);
 let map: L.Map | null = null;
@@ -83,8 +85,8 @@ onMounted(() => {
 
   map = L.map(mapContainer.value, { doubleClickZoom: true }).setView([-33.456, -70.648], 12);
 
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap &copy; CARTO'
+  L.tileLayer(tileConfig.url, {
+    attribution: tileConfig.attribution
   }).addTo(map);
 });
 

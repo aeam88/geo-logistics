@@ -11,6 +11,8 @@ const props = defineProps<{
   geometryJson: string;
 }>();
 
+const tileConfig = useTileConfig();
+
 const mapContainer = ref<HTMLElement | null>(null);
 let map: L.Map | null = null;
 let geoJsonLayer: L.GeoJSON | null = null;
@@ -55,7 +57,8 @@ onMounted(() => {
     boxZoom: false,
   });
 
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  L.tileLayer(tileConfig.url, {
+    attribution: tileConfig.attribution,
     subdomains: 'abcd',
     maxZoom: 19,
   }).addTo(map);

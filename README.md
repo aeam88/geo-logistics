@@ -11,7 +11,7 @@ Una plataforma SaaS de logística y optimización de rutas B2B diseñada para co
 | **ORM** | [Drizzle ORM](https://orm.drizzle.team/) (Tipado estricto en TypeScript) |
 | **Autenticación** | [Better Auth](https://www.better-auth.com/) (Plugin Admin, RBAC) |
 | **Mapas** | [Leaflet](https://leafletjs.com/) + MarkerCluster + Drawing |
-| **Tiempo Real** | Server-Sent Events (SSE) nativos en Nitro |
+| **Tiempo Real** | Server-Sent Events (SSE) + Redis pub/sub (Upstash) entre instancias |
 | **PWA** | Service Worker + IndexedDB + Background Sync |
 | **Push Notifications** | Web Push API + VAPID keys |
 | **UI** | Tailwind CSS v4 + @nuxt/ui (Toast, modals) |
@@ -24,10 +24,34 @@ Una plataforma SaaS de logística y optimización de rutas B2B diseñada para co
 Cada empresa logística es un tenant aislado con `organizationId` en todas las tablas. Los usuarios tienen roles granulares (`admin`, `dispatcher`, `driver`, `fleet_manager`, `viewer`).
 
 ### Tiempo Real
-SSE unidireccional para transmitir GPS de conductores a despachadores. Bus de eventos en memoria con timeout de 2 segundos en auth para evitar cuelgues.
+SSE unidireccional para transmitir GPS de conductores a despachadores. Cada
+actualización se publica en **dos** canales:
+
+1. **Bus local del proceso** (síncrono): latencia ~0 para los conectados a la misma instancia.
+2. **Redis pub/sub de Upstash** (`telemetry:org:<organizationId>`): necesario en
+   producción serverless, donde el GPS de un conductor puede llegar a una
+   instancia distinta de la que sirve el SSE.
+
+El stream deduplica (el mismo update llega por ambos caminos), manda un evento
+de bienvenida para que el navegador dispare `onopen` al instante, heartbeat cada
+25s y reintenta la suscripción a Redis con backoff. Sin `UPSTASH_REDIS_REST_*`
+configuradas queda el bus local, que es lo que usan los tests unitarios.
+
+> ⚠️ **Bug corregido en F8**: `toWebRequest(event)` construía el `Request` *con*
+> body, lo que drenaba el stream en segundo plano. Cualquier endpoint
+> autenticado que llamara `readBody()` después (GPS, historial, entregas) se
+> colgaba para siempre. Ahora `sessionRequest()` arma un `Request` sin body
+> (Better Auth solo necesita headers). Ver `server/utils/guards.ts`.
 
 ### GIS sin PostGIS
 Polígonos de reparto serializados como GeoJSON en campos `text`. Fórmula de Haversine inyectada en Drizzle para búsquedas de proximidad.
+
+### Mapas
+Tiles configurables vía `runtimeConfig.public` (`NUXT_PUBLIC_MAP_TILE_URL`): por defecto
+OpenStreetMap. **CARTO exige `?key=` desde sep-2026** y sin él devuelve tiles con la marca
+de agua "API KEY REQUIRED" — si quieres ese estilo, pide la key gratis en
+[carto.com/basemaps/apikey](https://carto.com/basemaps/apikey) y ajusta también
+`NUXT_PUBLIC_MAP_ATTRIBUTION` (la atribución es obligatoria).
 
 ### PWA Offline-First
 Service Worker con cache strategies (network-first para API, cache-first para assets). IndexedDB para almacenar ruta del día y paradas. Cola de sincronización automática para GPS y entregas offline con flush al reconectar.
@@ -315,3 +339,4 @@ https://github.com/user-attachments/assets/eedf1c53-d2c0-4861-a513-68a80f6f180c
 | **F6** | ✅ | Analytics: Métricas de flota, exportación CSV |
 | **F6.1** | ✅ | UX: Toast, confirm modal, validación, skeleton, filtros persistentes, evidence lazy load, session refresh, offline cache, click guard |
 | **F7** | ✅ | DevOps: CI/CD (lint, typecheck, tests, build), E2E con Playwright, pipeline de migraciones. *Pendiente: Docker + entorno staging* |
+| **F8** | 🔄 | Tiempo real: SSE + Redis pub/sub (Upstash) entre instancias, heartbeat, dedupe y fix del cuelgue en endpoints autenticados. *Pendiente: rate limit distribuido en Redis y rate limit en auth* |

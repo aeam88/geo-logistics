@@ -255,29 +255,35 @@ const connectSSE = () => {
     console.log('[SSE] Connected successfully');
   };
 
-  eventSource.onmessage = (event) => {
+  // El servidor emite el evento con nombre `telemetry-update` (h3), que NO cae
+  // en onmessage: por eso se escucha por nombre y se deja onmessage como red de
+  // seguridad para los mensajes genéricos (p. ej. el heartbeat "ping").
+  const handleStreamMessage = (event: MessageEvent) => {
     try {
       const update = JSON.parse(event.data);
-      if (update.type === 'telemetry-update') {
-        const payload = update.payload;
+      if (update.type !== 'telemetry-update') return;
+      const payload = update.payload;
+      if (!payload) return;
 
-        const driverIndex = driversList.value.findIndex(d => d.id === payload.driverId);
-        if (driverIndex !== -1) {
-          driversList.value[driverIndex] = {
-            ...driversList.value[driverIndex],
-            currentLat: payload.lat,
-            currentLng: payload.lng,
-            status: payload.status,
-            lastUpdate: Date.now()
-          };
-        } else {
-          console.log('[SSE] Driver not found for update:', payload.driverId);
-        }
+      const driverIndex = driversList.value.findIndex(d => d.id === payload.driverId);
+      if (driverIndex !== -1) {
+        driversList.value[driverIndex] = {
+          ...driversList.value[driverIndex],
+          currentLat: payload.lat,
+          currentLng: payload.lng,
+          status: payload.status,
+          lastUpdate: Date.now()
+        };
+      } else {
+        console.log('[SSE] Driver not found for update:', payload.driverId);
       }
     } catch (e) {
       console.error('[SSE] Error parsing event data:', e);
     }
   };
+
+  eventSource.onmessage = handleStreamMessage;
+  eventSource.addEventListener('telemetry-update', handleStreamMessage as EventListener);
 
   eventSource.onerror = () => {
     console.error('[SSE] Connection error. Attempting reconnect...');

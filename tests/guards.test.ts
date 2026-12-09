@@ -18,6 +18,11 @@ vi.stubGlobal("toWebRequest", (event: any) => ({
   headers: new Map(Object.entries(event.headers || {})),
 }));
 
+// `sessionRequest()` (guards) usa el auto-import de Nitro `getRequestURL`
+vi.stubGlobal("getRequestURL", (event: any) =>
+  new URL(`http://localhost${event?.path || "/"}`)
+);
+
 describe("Guards - requireSession", () => {
   beforeEach(() => {
     vi.clearAllMocks();

@@ -24,8 +24,31 @@ BETTER_AUTH_SECRET=string_largo_y_aleatorio_minimo_32_caracteres
 VAPID_PUBLIC_KEY=tu_public_key
 VAPID_PRIVATE_KEY=tu_private_key
 
+# Redis (Upstash) — tiempo real entre instancias
+# Sin estas dos, el SSE solo ve los GPS de la misma instancia (dev local).
+UPSTASH_REDIS_REST_URL=https://tu-db.upstash.io
+UPSTASH_REDIS_REST_TOKEN=tu_token_rest
+
 # CORS
 ALLOWED_ORIGIN=https://tu-app.vercel.app
+
+# Mapa (opcional — default OpenStreetMap, sin key)
+# CARTO: key gratis en https://carto.com/basemaps/apikey (1M req/mes uso comercial)
+# NUXT_PUBLIC_MAP_TILE_URL=https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=TU_KEY
+# NUXT_PUBLIC_MAP_ATTRIBUTION=© OpenStreetMap contributors, © CARTO
+```
+
+**Secrets de GitHub Actions** (Settings → Secrets and variables → Actions):
+
+```bash
+# Obligatorios: el job `migrate` del CI aplica las migraciones a Turso
+TURSO_DATABASE_URL=libsql://tu-base.turso.io
+TURSO_DATABASE_AUTH_TOKEN=tu_token_de_turso
+
+# Opcionales: si existen, la suite E2E corre contra Redis real;
+# si faltan, se usa el bus local y los tests pasan igual
+UPSTASH_REDIS_REST_URL=https://tu-db.upstash.io
+UPSTASH_REDIS_REST_TOKEN=tu_token_rest
 ```
 
 **Generar VAPID keys:**
@@ -140,6 +163,10 @@ Vercel Dashboard → Logs para ver errores en tiempo real.
 | `BETTER_AUTH_SECRET` | Sí | Secret de Better Auth |
 | `VAPID_PUBLIC_KEY` | Sí | Para push notifications |
 | `VAPID_PRIVATE_KEY` | Sí | Para push notifications |
+| `UPSTASH_REDIS_REST_URL` | Sí (prod) | Redis para tiempo real entre instancias |
+| `UPSTASH_REDIS_REST_TOKEN` | Sí (prod) | Token REST de Upstash |
+| `NUXT_PUBLIC_MAP_TILE_URL` | No | Tiles del mapa (default: OpenStreetMap) |
+| `NUXT_PUBLIC_MAP_ATTRIBUTION` | No | Atribución del mapa (obligatoria si cambias de proveedor) |
 | `ALLOWED_ORIGIN` | No | Dominio para CORS |
 
 ---

@@ -71,6 +71,10 @@ jobs:
       DATABASE_AUTH_TOKEN: ''
       BETTER_AUTH_URL: http://localhost:3100
       BETTER_AUTH_SECRET: ci-placeholder-secret-at-least-32-chars
+      # Opcionales: si el repo tiene estos secrets, la suite E2E ejercita el
+      # camino real Redis pub/sub → SSE. Si están vacíos, se usa el bus local.
+      UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+      UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
